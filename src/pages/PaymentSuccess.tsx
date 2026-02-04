@@ -2,9 +2,19 @@ import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
+import { CheckCircle2, Loader2, XCircle, CreditCard } from 'lucide-react';
 import { verifyPayment } from '@/db/api';
 import { useAuth } from '@/contexts/AuthContext';
+
+interface PaymentData {
+  verified?: boolean;
+  status?: string;
+  paymentMethodType?: string;
+  amount?: number;
+  currency?: string;
+  customerEmail?: string;
+  customerName?: string;
+}
 
 export default function PaymentSuccess() {
   const [searchParams] = useSearchParams();
@@ -12,6 +22,7 @@ export default function PaymentSuccess() {
   const { refreshSubscription } = useAuth();
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [message, setMessage] = useState('Verifying your payment...');
+  const [paymentData, setPaymentData] = useState<PaymentData | null>(null);
 
   useEffect(() => {
     const sessionId = searchParams.get('session_id');
@@ -28,10 +39,13 @@ export default function PaymentSuccess() {
   const verifyPaymentStatus = async (sessionId: string) => {
     try {
       const response = await verifyPayment(sessionId);
+      console.log('Payment verification response:', response);
 
       if (response.data?.verified && response.data?.status === 'paid') {
         setStatus('success');
         setMessage('Payment successful! Your subscription is now active.');
+        console.log('Setting payment data:', response.data);
+        setPaymentData(response.data);
         await refreshSubscription();
       } else {
         setStatus('error');
@@ -42,6 +56,11 @@ export default function PaymentSuccess() {
       setStatus('error');
       setMessage(error.message || 'Failed to verify payment');
     }
+  };
+
+  const formatAmount = (amount?: number, currency?: string) => {
+    if (!amount) return '';
+    return `${currency || 'INR'} ${(amount / 100).toFixed(2)}`;
   };
 
   return (
@@ -68,6 +87,38 @@ export default function PaymentSuccess() {
                   Your subscription has been activated. You now have access to all premium features!
                 </p>
               </div>
+
+              {/* Payment Details Section */}
+              {paymentData && (
+                <div className="space-y-3 rounded-lg border border-border/50 p-4 bg-muted/30">
+                  <div className="flex items-center gap-2">
+                    <CreditCard className="h-4 w-4 text-primary" />
+                    <span className="text-sm font-medium">Payment Details</span>
+                  </div>
+                  
+                  {paymentData.paymentMethodType && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Payment Method:</span>
+                      <span className="font-medium">{paymentData.paymentMethodType}</span>
+                    </div>
+                  )}
+                  
+                  {paymentData.amount && paymentData.currency && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Amount Paid:</span>
+                      <span className="font-medium">{formatAmount(paymentData.amount, paymentData.currency)}</span>
+                    </div>
+                  )}
+
+                  {paymentData.customerEmail && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Email:</span>
+                      <span className="font-medium truncate">{paymentData.customerEmail}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-col gap-2">
                 <Button onClick={() => navigate('/dashboard')}>
                   Go to Dashboard

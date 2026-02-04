@@ -93,6 +93,8 @@ export interface Order {
   stripe_payment_intent_id?: string;
   customer_email?: string;
   customer_name?: string;
+  payment_method?: string;
+  payment_method_details?: any;
   completed_at?: string;
   created_at: string;
   updated_at: string;

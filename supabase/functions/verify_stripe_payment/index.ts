@@ -38,7 +38,8 @@ function fail(msg: string, code = 400): Response {
 
 async function updateOrderAndCreateSubscription(
   sessionId: string,
-  session: Stripe.Checkout.Session
+  session: Stripe.Checkout.Session,
+  paymentMethod: Stripe.PaymentMethod | null
 ): Promise<boolean> {
   const { data: order, error: fetchError } = await supabase
     .from("orders")
@@ -60,6 +61,44 @@ async function updateOrderAndCreateSubscription(
     return false;
   }
 
+  // Format payment method for display
+  let paymentMethodType = "Unknown";
+  let paymentMethodDetails: any = null;
+
+  if (paymentMethod) {
+    const pmType = paymentMethod.type;
+    paymentMethodDetails = {
+      type: pmType,
+      id: paymentMethod.id,
+    };
+
+    // Map payment method types to human-readable names
+    const paymentTypeMap: { [key: string]: string } = {
+      card: "Credit/Debit Card",
+      ideal: "iDEAL",
+      sepa_debit: "SEPA Direct Debit",
+      bancontact: "Bancontact",
+      giropay: "Giropay",
+      eps: "EPS",
+      p24: "Przelewy24",
+      alipay: "Alipay",
+      wechat_pay: "WeChat Pay",
+      link: "Link",
+    };
+
+    paymentMethodType = paymentTypeMap[pmType] || pmType;
+
+    // Store additional details based on payment method type
+    if (pmType === "card" && paymentMethod.card) {
+      paymentMethodDetails.card = {
+        brand: paymentMethod.card.brand?.toUpperCase(),
+        last4: paymentMethod.card.last4,
+        expMonth: paymentMethod.card.exp_month,
+        expYear: paymentMethod.card.exp_year,
+      };
+    }
+  }
+
   const { error: orderError } = await supabase
     .from("orders")
     .update({
@@ -68,6 +107,8 @@ async function updateOrderAndCreateSubscription(
       customer_email: session.customer_details?.email,
       customer_name: session.customer_details?.name,
       stripe_payment_intent_id: session.payment_intent as string,
+      payment_method: paymentMethodType,
+      payment_method_details: paymentMethodDetails,
     })
     .eq("id", order.id)
     .eq("status", "pending");
@@ -144,7 +185,39 @@ Deno.serve(async (req) => {
       });
     }
 
-    const orderUpdated = await updateOrderAndCreateSubscription(sessionId, session);
+    // Fetch payment method details if available
+    let paymentMethod: Stripe.PaymentMethod | null = null;
+    if (session.payment_method) {
+      const pmId = typeof session.payment_method === "string" 
+        ? session.payment_method 
+        : session.payment_method.id;
+      try {
+        paymentMethod = await stripe.paymentMethods.retrieve(pmId);
+      } catch (error) {
+        console.warn("Could not retrieve payment method:", error);
+      }
+    }
+
+    const orderUpdated = await updateOrderAndCreateSubscription(sessionId, session, paymentMethod);
+
+    // Extract payment method type for response
+    let paymentMethodType = "Unknown";
+    if (paymentMethod) {
+      const pmType = paymentMethod.type;
+      const paymentTypeMap: { [key: string]: string } = {
+        card: "Credit/Debit Card",
+        ideal: "iDEAL",
+        sepa_debit: "SEPA Direct Debit",
+        bancontact: "Bancontact",
+        giropay: "Giropay",
+        eps: "EPS",
+        p24: "Przelewy24",
+        alipay: "Alipay",
+        wechat_pay: "WeChat Pay",
+        link: "Link",
+      };
+      paymentMethodType = paymentTypeMap[pmType] || pmType;
+    }
 
     return ok({
       verified: true,
@@ -155,6 +228,7 @@ Deno.serve(async (req) => {
       currency: session.currency,
       customerEmail: session.customer_details?.email,
       customerName: session.customer_details?.name,
+      paymentMethodType,
       orderUpdated,
     });
   } catch (error) {

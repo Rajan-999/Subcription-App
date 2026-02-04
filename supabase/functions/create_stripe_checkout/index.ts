@@ -98,7 +98,7 @@ async function createCheckoutSession(
     mode: "payment",
     success_url: `${origin}${successUrlPath}`,
     cancel_url: `${origin}${cancelUrlPath}`,
-    payment_method_types: ['card'],
+    payment_method_types: ['card', 'ideal', 'sepa_debit', 'bancontact', 'giropay', 'eps', 'p24', 'alipay', 'wechat_pay'],
     metadata: {
       order_id: order.id,
       user_id: userId || "",
